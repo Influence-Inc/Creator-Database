@@ -103,7 +103,7 @@ export class RosterService {
     });
     const ids = creators.map((c) => c.id);
 
-    const [stats, contracts] = await Promise.all([
+    const [stats, contracts, signed] = await Promise.all([
       ids.length
         ? this.prisma.creatorStats.findMany({
             where: { creatorId: { in: ids } },
@@ -118,13 +118,23 @@ export class RosterService {
               status: true,
               campaignName: true,
               signerName: true,
-              signatureImage: true,
               createdAt: true,
             },
             orderBy: { createdAt: 'desc' },
           })
         : Promise.resolve([]),
+      // Only whether a signature exists matters here. The image is a base64 data
+      // URL of up to several MB; selecting it for every contract pulled them all
+      // into memory on each roster load just to compute this flag.
+      ids.length
+        ? this.prisma.contract.findMany({
+            where: { creatorId: { in: ids }, signatureImage: { not: null } },
+            select: { creatorId: true },
+            distinct: ['creatorId'],
+          })
+        : Promise.resolve([]),
     ]);
+    const hasSignature = new Set(signed.map((c) => c.creatorId));
 
     // Index the joined rows by creator so the mapping stays O(n).
     const statsByCreator = new Map<string, { platforms: Set<string>; views: number; count: number }>();
@@ -143,20 +153,18 @@ export class RosterService {
     // creators with no contract AND no performance history are "Unused".
     const contractsByCreator = new Map<
       string,
-      { active: number; signed: number; signature: boolean; lastCampaign: string | null; signerName: string | null }
+      { active: number; signed: number; lastCampaign: string | null; signerName: string | null }
     >();
     for (const ct of contracts) {
       const e =
         contractsByCreator.get(ct.creatorId) ?? {
           active: 0,
           signed: 0,
-          signature: false,
           lastCampaign: null,
           signerName: null,
         };
       if (ct.status === 'SIGNED') e.active += 1;
       if (ct.status === 'SIGNED' || ct.status === 'COMPLETED') e.signed += 1;
-      if (ct.signatureImage) e.signature = true;
       if (!e.lastCampaign && ct.campaignName) e.lastCampaign = ct.campaignName; // rows are newest-first
       if (!e.signerName && ct.signerName) e.signerName = ct.signerName;
       contractsByCreator.set(ct.creatorId, e);
@@ -186,7 +194,7 @@ export class RosterService {
         engagement: this.engagementPct(c.engagementRate),
         risk: this.normalizeRisk(c.riskLevel),
         followers: c.followers,
-        signature: ct?.signature ?? false,
+        signature: hasSignature.has(c.id),
         activeContracts: ct?.active ?? 0,
         lastCampaign: ct?.lastCampaign ?? null,
       };

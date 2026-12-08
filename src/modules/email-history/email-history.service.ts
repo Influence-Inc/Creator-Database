@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { EmailHistory, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 export interface UpsertMessageInput {
@@ -110,9 +110,11 @@ export class EmailHistoryService {
   }
 
   /** All messages in a thread, oldest first, for building the Claude prompt. */
-  getThreadMessages(threadId: string): Promise<EmailHistory[]> {
+  getThreadMessages(threadId: string) {
+    // Only what the prompt needs: skip claudeJson and the other columns.
     return this.prisma.emailHistory.findMany({
       where: { threadId },
+      select: { sender: true, recipient: true, subject: true, timestamp: true, rawEmail: true },
       orderBy: [{ timestamp: 'asc' }, { createdAt: 'asc' }],
     });
   }
@@ -131,15 +133,5 @@ export class EmailHistoryService {
       where: { threadId, creatorId: null },
       data: { creatorId },
     });
-  }
-
-  countPendingThreads(): Promise<number> {
-    return this.prisma.emailHistory
-      .findMany({
-        where: { processedAt: null },
-        distinct: ['threadId'],
-        select: { threadId: true },
-      })
-      .then((rows) => rows.length);
   }
 }
