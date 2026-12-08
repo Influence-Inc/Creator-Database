@@ -30,6 +30,11 @@ RUN apt-get update -y && apt-get install -y openssl && rm -rf /var/lib/apt/lists
 
 WORKDIR /app
 ENV NODE_ENV=production
+# Cap the V8 heap. Without a cap Node sizes its heap off the host's RAM and
+# collects garbage lazily, so resident memory (what Railway bills) creeps far
+# above what the app actually needs. 384 MB is several times the working set;
+# override NODE_OPTIONS in Railway's variables if a job ever needs more.
+ENV NODE_OPTIONS="--max-old-space-size=384"
 
 # Copy the compiled app, pruned deps, generated Prisma client, migrations and
 # the static admin UI (served from ./public by src/main.ts).

@@ -325,6 +325,8 @@ See [`.env.example`](./.env.example) for the annotated list. Key variables:
 | Variable | Required | Description |
 | --- | --- | --- |
 | `DATABASE_URL` | ✅ | PostgreSQL connection string. |
+| `DB_CONNECTION_LIMIT` | — | Prisma pool size when `DATABASE_URL` has no `connection_limit` (default `5`). |
+| `NODE_OPTIONS` | — | Set to `--max-old-space-size=384` in the image to cap the heap; override to raise it. |
 | `INSTANTLY_API_KEY` | ✅ (prod) | Instantly v2 API key. |
 | `CLAUDE_API_KEY` | ✅ (prod) | Anthropic API key. |
 | `PORT` | — | HTTP port (Railway injects it). |

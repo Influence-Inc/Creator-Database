@@ -55,7 +55,10 @@ export class OutreachSyncService {
       // lead in several campaigns used to be upserted once per campaign, so the
       // master record flipped between campaigns every run and each flip was
       // written to activity_logs (see collapseByCreator).
-      const rows: RankedRow<InstantlyLead>[] = [];
+      // Each row keeps only the small dead-letter ref, not the raw lead: holding
+      // every full lead object for the whole workspace until the save loop ran
+      // was the sync's memory peak.
+      const rows: RankedRow<Prisma.InputJsonValue>[] = [];
       for (const instantlyId of scanIds) {
         const ctx = instantlyId ? campaignMap.get(instantlyId) : undefined;
         for await (const lead of this.instantly.iterateLeads(instantlyId)) {
@@ -70,7 +73,7 @@ export class OutreachSyncService {
               // The campaign the creator was most recently contacted in wins.
               rank: input.latestEmailDate?.getTime() ?? 0,
               tiebreak: ctx?.name ?? instantlyId ?? '',
-              item: lead,
+              item: leadRef(lead),
             });
           } catch (err) {
             counters.failed += 1;
@@ -89,7 +92,7 @@ export class OutreachSyncService {
           else if (result.changed) counters.updated += 1;
         } catch (err) {
           counters.failed += 1;
-          await this.deadLetter.record(JobType.OUTREACH_SYNC, leadRef(group.rows[0].item), err);
+          await this.deadLetter.record(JobType.OUTREACH_SYNC, group.rows[0].item, err);
         }
       }
 
